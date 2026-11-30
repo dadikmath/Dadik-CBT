@@ -675,6 +675,25 @@
       display: block;
     }
 
+    /* ================= SNBT: STIMULUS & PENGANTAR SUBTES ================= */
+    .stimulus-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--secondary);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      max-height: 340px;
+      overflow-y: auto;
+      font-size: 14.5px;
+      line-height: 1.7;
+      white-space: pre-line;
+    }
+    .stimulus-box table { border-collapse: collapse; margin: 8px 0; white-space: normal; }
+    .stimulus-box th, .stimulus-box td { border: 1px solid #cbd5e1; padding: 6px 10px; text-align: left; }
+    .stimulus-box th { background: #e2e8f0; }
+    .stimulus-title { font-weight: 800; margin-bottom: 6px; color: var(--primary-dark); white-space: normal; }
+
     /* ================= RESPONSIVE & PRINT ================= */
     @media (max-width: 960px) {
       .sidebar { transform: translateX(-100%); }
@@ -1302,9 +1321,17 @@
               <h1>Manajemen Jadwal & Konfigurasi Ujian</h1>
               <p>Atur jadwal pelaksanaan, metode pengambilan soal (Manual/Acak), token keamanan, dan publikasi nilai.</p>
             </div>
-            <button class="btn btn-primary" onclick="openExamModal()">
-              <i class="fa-solid fa-plus"></i> Buat Ujian Baru
-            </button>
+            <div style="display:flex; flex-wrap:wrap; gap:10px;">
+              <button class="btn btn-outline" onclick="openSubtestCatalogModal()">
+                <i class="fa-solid fa-layer-group"></i> Katalog Subtes
+              </button>
+              <button class="btn btn-success" onclick="openSnbtExamModal()">
+                <i class="fa-solid fa-graduation-cap"></i> Buat Paket SNBT
+              </button>
+              <button class="btn btn-primary" onclick="openExamModal()">
+                <i class="fa-solid fa-plus"></i> Buat Ujian Biasa
+              </button>
+            </div>
           </div>
 
           <div class="card">
@@ -1737,6 +1764,7 @@
         </div>
 
         <!-- Teks & Gambar Soal -->
+        <div id="runnerStimulusBox"></div>
         <div id="runnerQuestionText" style="font-size:15.5px; line-height:1.7; margin-bottom:16px; white-space:pre-line;"></div>
         <div id="runnerQuestionImageBox" style="margin-bottom:18px;"></div>
 
@@ -1777,8 +1805,8 @@
           <div><span style="display:inline-block; width:12px; height:12px; background:#fff; border:2px solid #cbd5e1; border-radius:3px; margin-right:6px;"></span> Putih: Belum Dijawab</div>
         </div>
 
-        <button class="btn btn-success btn-block" style="padding:12px; font-weight:800; margin-top:10px;" onclick="confirmFinishExam()">
-          <i class="fa-solid fa-paper-plane"></i> Selesai & Kumpulkan Ujian
+        <button class="btn btn-success btn-block" style="padding:12px; font-weight:800; margin-top:10px;" id="btnFinishExam" onclick="confirmFinishExam()">
+          <i class="fa-solid fa-paper-plane"></i> <span id="btnFinishExamLabel">Selesai & Kumpulkan Ujian</span>
         </button>
       </aside>
     </div>
@@ -1787,6 +1815,13 @@
   <!-- =====================================================================
        5. KUMPULAN MODAL DIALOG (CRUD MASTER, EDITOR SOAL, UJIAN, RINCIAN)
        ===================================================================== -->
+  <!-- Layar pengantar antar subtes (tidak dapat ditutup tanpa memulai subtes) -->
+  <div id="sectionIntroOverlay" class="modal-backdrop hidden" style="z-index:6000;">
+    <div class="modal-box" style="max-width:640px;">
+      <div class="modal-body" id="sectionIntroBody"></div>
+    </div>
+  </div>
+
   <div id="universalModal" class="modal-backdrop hidden">
     <div id="universalModalBox" class="modal-box">
       <div class="modal-header">
@@ -1885,6 +1920,10 @@
         .replace(/&lt;ul&gt;([\s\S]*?)&lt;\/ul&gt;/gi, '<ul style="padding-left:20px;">$1</ul>')
         .replace(/&lt;ol&gt;([\s\S]*?)&lt;\/ol&gt;/gi, '<ol style="padding-left:20px;">$1</ol>')
         .replace(/&lt;li&gt;([\s\S]*?)&lt;\/li&gt;/gi, '<li>$1</li>');
+      // Tag tabel & subskrip/superskrip tanpa atribut (untuk stimulus tabel)
+      ['table', 'thead', 'tbody', 'tr', 'td', 'th', 'p', 'sub', 'sup', 'h4'].forEach(tag => {
+        escaped = escaped.replace(new RegExp('&lt;(\\/?)' + tag + '&gt;', 'gi'), '<$1' + tag + '>');
+      });
       return escaped;
     }
 
@@ -2381,6 +2420,7 @@
       document.getElementById('statQuestions').textContent = res.stats.totalQuestions;
       document.getElementById('statActiveExams').textContent = res.stats.activeExams;
 
+      await loadSnbtMasterData();
       populateDropdownFilters();
       renderDashboardExamsTable();
       renderTeachersTable();
@@ -2908,6 +2948,7 @@
           <td>${escapeHtml(b.TeacherName)}</td>
           <td><span class="badge badge-green">${b.QuestionCount || 0} Soal</span></td>
           <td>
+            <button class="btn btn-outline btn-sm" onclick="openStimulusManager('${b.BankID}')" title="Kelola Stimulus Bersama"><i class="fa-solid fa-book-open"></i></button>
             <button class="btn btn-primary btn-sm" onclick="openQuestionsOfBank('${b.BankID}')" title="Kelola Soal"><i class="fa-solid fa-list-check"></i> Soal</button>
             <button class="btn btn-outline btn-sm" onclick="openBankModal('${b.BankID}')"><i class="fa-solid fa-pen"></i></button>
             <button class="btn btn-danger btn-sm" onclick="confirmDeleteBank('${b.BankID}', '${escapeHtml(b.BankTitle)}')"><i class="fa-solid fa-trash"></i></button>
@@ -3095,7 +3136,7 @@
         <div class="form-grid">
           <div class="form-group">
             <label>Bank Soal *</label>
-            <select id="mdlQBank" class="form-control">${bankOpts}</select>
+            <select id="mdlQBank" class="form-control" onchange="onQuestionBankChange()">${bankOpts}</select>
           </div>
           <div class="form-group">
             <label>Jenis Soal *</label>
@@ -3118,6 +3159,21 @@
           <div class="form-group">
             <label>Bobot Nilai Soal *</label>
             <input type="number" step="0.5" min="0.5" id="mdlQWeight" class="form-control" value="${q.Weight || 1}">
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Subtes SNBT (opsional)</label>
+            <select id="mdlQSubtest" class="form-control">
+              <option value="">— Tidak ada —</option>
+              ${(STATE.master.templates || []).map(t => `<option value="${escapeHtml(t.TemplateCode)}" ${String(q.SubtestCode || '').toUpperCase() === String(t.TemplateCode).toUpperCase() ? 'selected' : ''}>${escapeHtml(t.TemplateName)} (${escapeHtml(t.TemplateCode)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Stimulus Bersama (opsional)</label>
+            <select id="mdlQStimulus" class="form-control"><option value="">— Tanpa stimulus —</option></select>
+            <div style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">Kelola stimulus lewat tombol <i class="fa-solid fa-book-open"></i> di menu Bank Soal.</div>
           </div>
         </div>
 
@@ -3190,6 +3246,7 @@
       openUniversalModal(questionId ? 'Edit Butir Soal' : 'Tambah Butir Soal Baru', body, footer, true);
       window._editorCurrentOptions = JSON.parse(JSON.stringify(q.Options || []));
       renderEditorOptionsRows();
+      loadStimulusOptionsForQuestionModal(q.BankID, q.StimulusID || '');
     }
 
     function handleEditorQuestionTypeChange() {
@@ -3376,6 +3433,8 @@
         QuestionText: document.getElementById('mdlQText').value.trim(),
         QuestionImageURL: document.getElementById('mdlQImageUrl').value.trim(),
         Discussion: document.getElementById('mdlQDiscussion').value.trim(),
+        SubtestCode: document.getElementById('mdlQSubtest') ? document.getElementById('mdlQSubtest').value : '',
+        StimulusID: document.getElementById('mdlQStimulus') ? document.getElementById('mdlQStimulus').value : '',
         Options: finalOptions
       };
 
@@ -3688,6 +3747,593 @@
       }
     }
 
+    /* =====================================================================
+       SNBT: KATALOG SUBTES, STIMULUS BERSAMA, PAKET UJIAN BERSUBTES
+       (membutuhkan migrasi database 002 + 005)
+       ===================================================================== */
+    STATE.master.templates = [];
+    STATE.master.schemes = [];
+
+    async function loadSnbtMasterData() {
+      try {
+        const t = await callBackend('getSubtestTemplates', [STATE.token], null);
+        STATE.master.templates = (t && t.success) ? (t.templates || []) : [];
+        const s = await callBackend('getScoringSchemes', [STATE.token], null);
+        STATE.master.schemes = (s && s.success) ? (s.schemes || []) : [];
+      } catch (e) { /* migrasi 005 belum dijalankan */ }
+    }
+
+    function isTrueFlag(v) {
+      return ['TRUE', '1', 'YES', 'T', 'ON'].includes(String(v === undefined || v === null ? '' : v).toUpperCase());
+    }
+
+    /* ---------- Katalog subtes ---------- */
+    function openSubtestCatalogModal() {
+      const admin = isAdminRole();
+      const rows = (STATE.master.templates || []).map(t => `
+        <tr data-code="${escapeHtml(t.TemplateCode)}">
+          <td><strong>${escapeHtml(t.TemplateCode)}</strong></td>
+          <td><input class="form-control tpl-name" value="${escapeHtml(t.TemplateName)}" ${admin ? '' : 'disabled'}></td>
+          <td><input class="form-control tpl-group" value="${escapeHtml(t.GroupName)}" ${admin ? '' : 'disabled'}></td>
+          <td><input type="number" min="1" class="form-control tpl-count" value="${t.DefaultQuestionCount}" style="width:80px;" ${admin ? '' : 'disabled'}></td>
+          <td><input type="number" min="1" step="0.5" class="form-control tpl-dur" value="${t.DefaultDurationSeconds / 60}" style="width:90px;" ${admin ? '' : 'disabled'}></td>
+          <td><input type="number" class="form-control tpl-order" value="${t.OrderNumber}" style="width:70px;" ${admin ? '' : 'disabled'}></td>
+          <td style="text-align:center;"><input type="checkbox" class="tpl-active" ${isTrueFlag(t.IsActive) ? 'checked' : ''} ${admin ? '' : 'disabled'}></td>
+          <td><button class="btn btn-primary btn-sm" onclick="saveSubtestTemplateRow(this)" ${admin ? '' : 'disabled'}><i class="fa-solid fa-floppy-disk"></i></button></td>
+        </tr>`).join('');
+
+      const body = `
+        <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">
+          Katalog ini hanya templat bawaan untuk pembuatan Paket SNBT. Nilai awal mengikuti pola UTBK SNBT 2026
+          dan <strong>dapat diubah</strong> sesuai ketentuan resmi terbaru. ${admin ? '' : '(Hanya Super Admin yang dapat mengubah katalog.)'}
+        </p>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead><tr><th>Kode</th><th>Nama Subtes</th><th>Kelompok</th><th>Soal</th><th>Menit</th><th>Urut</th><th>Aktif</th><th></th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="8" style="text-align:center; padding:16px;">Katalog kosong atau migrasi 005 belum dijalankan.</td></tr>'}</tbody>
+          </table>
+        </div>
+        ${admin ? `
+        <div class="card" style="margin-top:16px; padding:14px; background:#f8fafc;">
+          <strong style="display:block; margin-bottom:8px;">Tambah Subtes Baru</strong>
+          <div class="form-grid">
+            <div class="form-group"><label>Kode *</label><input id="newTplCode" class="form-control" placeholder="mis. PK2"></div>
+            <div class="form-group"><label>Nama Subtes *</label><input id="newTplName" class="form-control"></div>
+            <div class="form-group"><label>Kelompok</label><input id="newTplGroup" class="form-control" placeholder="Tes Potensi Skolastik"></div>
+            <div class="form-group"><label>Jumlah Soal</label><input id="newTplCount" type="number" min="1" class="form-control" value="20"></div>
+            <div class="form-group"><label>Durasi (menit)</label><input id="newTplDur" type="number" min="1" step="0.5" class="form-control" value="20"></div>
+          </div>
+          <button class="btn btn-success btn-sm" onclick="submitNewSubtestTemplate()"><i class="fa-solid fa-plus"></i> Tambah ke Katalog</button>
+        </div>` : ''}
+      `;
+      openUniversalModal('Katalog Subtes UTBK SNBT', body, '<button class="btn btn-primary" onclick="closeUniversalModal()">Tutup</button>', true);
+    }
+
+    async function saveSubtestTemplateRow(btn) {
+      const tr = btn.closest('tr');
+      const code = tr.getAttribute('data-code');
+      const old = (STATE.master.templates || []).find(t => t.TemplateCode === code) || {};
+      const payload = {
+        TemplateCode: code,
+        TemplateName: tr.querySelector('.tpl-name').value.trim(),
+        GroupName: tr.querySelector('.tpl-group').value.trim(),
+        DefaultQuestionCount: parseInt(tr.querySelector('.tpl-count').value, 10) || 20,
+        DefaultDurationSeconds: Math.round((parseFloat(tr.querySelector('.tpl-dur').value) || 20) * 60),
+        OrderNumber: parseInt(tr.querySelector('.tpl-order').value, 10) || 99,
+        IsActive: tr.querySelector('.tpl-active').checked,
+        Instructions: old.Instructions || '',
+        SubBlocksJSON: old.SubBlocksJSON || '[]'
+      };
+      const res = await callBackend('saveSubtestTemplate', [STATE.token, payload], 'Menyimpan subtes...');
+      showToast(res.message, res.success ? 'success' : 'error');
+      if (res.success) { await loadSnbtMasterData(); openSubtestCatalogModal(); }
+    }
+
+    async function submitNewSubtestTemplate() {
+      const maxOrder = Math.max(0, ...(STATE.master.templates || []).map(t => parseInt(t.OrderNumber, 10) || 0));
+      const payload = {
+        TemplateCode: document.getElementById('newTplCode').value.trim(),
+        TemplateName: document.getElementById('newTplName').value.trim(),
+        GroupName: document.getElementById('newTplGroup').value.trim(),
+        DefaultQuestionCount: parseInt(document.getElementById('newTplCount').value, 10) || 20,
+        DefaultDurationSeconds: Math.round((parseFloat(document.getElementById('newTplDur').value) || 20) * 60),
+        OrderNumber: maxOrder + 1,
+        IsActive: true
+      };
+      const res = await callBackend('saveSubtestTemplate', [STATE.token, payload], 'Menambah subtes...');
+      showToast(res.message, res.success ? 'success' : 'error');
+      if (res.success) { await loadSnbtMasterData(); openSubtestCatalogModal(); }
+    }
+
+    /* ---------- Stimulus bersama ---------- */
+    async function openStimulusManager(bankId) {
+      if (!bankId) { showToast('Pilih Bank Soal terlebih dahulu.', 'warning'); return; }
+      const res = await callBackend('getStimuli', [STATE.token, bankId], 'Memuat stimulus...');
+      if (!res || !res.success) { showToast((res && res.message) || 'Gagal memuat stimulus. Pastikan migrasi 005 sudah dijalankan.', 'error'); return; }
+      window._stimBankId = bankId;
+      window._stimList = res.stimuli || [];
+      const bank = (STATE.master.banks || []).find(b => b.BankID === bankId) || {};
+
+      const rows = window._stimList.map(s => `
+        <tr>
+          <td><strong>${escapeHtml(s.StimulusTitle || '(tanpa judul)')}</strong>
+            <div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(String(s.StimulusContent || '').substring(0, 90))}</div></td>
+          <td><span class="badge badge-blue">${escapeHtml(s.StimulusType)}</span></td>
+          <td>${s.QuestionCount} soal</td>
+          <td>
+            <button class="btn btn-outline btn-sm" onclick="editStimulus('${s.StimulusID}')"><i class="fa-solid fa-pen"></i></button>
+            <button class="btn btn-danger btn-sm" onclick="deleteStimulusItem('${s.StimulusID}')"><i class="fa-solid fa-trash"></i></button>
+          </td>
+        </tr>`).join('');
+
+      const body = `
+        <div class="table-responsive" style="margin-bottom:16px;">
+          <table class="data-table">
+            <thead><tr><th>Stimulus</th><th>Jenis</th><th>Dipakai</th><th>Aksi</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="4" style="text-align:center; padding:16px;">Belum ada stimulus pada bank soal ini.</td></tr>'}</tbody>
+          </table>
+        </div>
+        <div class="card" style="padding:14px; background:#f8fafc;">
+          <strong id="stimFormTitle" style="display:block; margin-bottom:8px;">Tambah Stimulus Baru</strong>
+          <input type="hidden" id="stimId" value="">
+          <div class="form-grid">
+            <div class="form-group"><label>Judul</label><input id="stimTitle" class="form-control" placeholder="mis. Teks 1 — Perubahan Iklim"></div>
+            <div class="form-group"><label>Jenis</label>
+              <select id="stimType" class="form-control">
+                <option value="TEKS">Teks bacaan</option><option value="TABEL">Tabel</option>
+                <option value="GRAFIK">Grafik</option><option value="GAMBAR">Gambar</option>
+              </select></div>
+          </div>
+          <div class="form-group"><label>Isi Stimulus (mendukung &lt;b&gt;, &lt;i&gt;, &lt;table&gt;, &lt;tr&gt;, &lt;td&gt;, &lt;th&gt;, &lt;sub&gt;, &lt;sup&gt;, dan rumus LaTeX \\( ... \\))</label>
+            <textarea id="stimContent" class="form-control" rows="6"></textarea></div>
+          <div class="form-group"><label>URL Gambar/Grafik (opsional)</label><input id="stimImage" class="form-control" placeholder="https://..."></div>
+          <button class="btn btn-primary btn-sm" onclick="submitStimulus()"><i class="fa-solid fa-floppy-disk"></i> Simpan Stimulus</button>
+          <button class="btn btn-outline btn-sm" onclick="openStimulusManager('${bankId}')">Kosongkan Form</button>
+        </div>`;
+      openUniversalModal('Stimulus Bersama — ' + escapeHtml(bank.BankTitle || ''), body,
+        '<button class="btn btn-primary" onclick="closeUniversalModal()">Tutup</button>', true);
+    }
+
+    function editStimulus(id) {
+      const s = (window._stimList || []).find(x => x.StimulusID === id);
+      if (!s) return;
+      document.getElementById('stimId').value = s.StimulusID;
+      document.getElementById('stimTitle').value = s.StimulusTitle || '';
+      document.getElementById('stimType').value = s.StimulusType || 'TEKS';
+      document.getElementById('stimContent').value = s.StimulusContent || '';
+      document.getElementById('stimImage').value = s.StimulusImageURL || '';
+      document.getElementById('stimFormTitle').textContent = 'Ubah Stimulus';
+      document.getElementById('stimContent').focus();
+    }
+
+    async function submitStimulus() {
+      const payload = {
+        StimulusID: document.getElementById('stimId').value,
+        BankID: window._stimBankId,
+        StimulusTitle: document.getElementById('stimTitle').value.trim(),
+        StimulusType: document.getElementById('stimType').value,
+        StimulusContent: document.getElementById('stimContent').value,
+        StimulusImageURL: document.getElementById('stimImage').value.trim()
+      };
+      const res = await callBackend('saveStimulus', [STATE.token, payload], 'Menyimpan stimulus...');
+      showToast(res.message, res.success ? 'success' : 'error');
+      if (res.success) openStimulusManager(window._stimBankId);
+    }
+
+    async function deleteStimulusItem(id) {
+      if (!confirm('Hapus stimulus ini? Soal yang memakainya akan dilepas dari stimulus.')) return;
+      const res = await callBackend('deleteStimulus', [STATE.token, id], 'Menghapus stimulus...');
+      showToast(res.message, res.success ? 'success' : 'error');
+      if (res.success) openStimulusManager(window._stimBankId);
+    }
+
+    async function loadStimulusOptionsForQuestionModal(bankId, selectedId) {
+      const sel = document.getElementById('mdlQStimulus');
+      if (!sel) return;
+      let list = [];
+      try {
+        const r = await callBackend('getStimuli', [STATE.token, bankId], null);
+        if (r && r.success) list = r.stimuli || [];
+      } catch (e) { /* abaikan */ }
+      sel.innerHTML = '<option value="">— Tanpa stimulus —</option>' + list.map(s => {
+        const label = s.StimulusTitle || String(s.StimulusContent || '').substring(0, 50) || 'Stimulus';
+        return `<option value="${s.StimulusID}" ${s.StimulusID === selectedId ? 'selected' : ''}>${escapeHtml(label)} (${s.QuestionCount} soal)</option>`;
+      }).join('');
+    }
+
+    function onQuestionBankChange() {
+      const sel = document.getElementById('mdlQBank');
+      if (sel) loadStimulusOptionsForQuestionModal(sel.value, '');
+    }
+
+    /* ---------- Paket SNBT (ujian bersubtes) ---------- */
+    function openExamEditor(examId) {
+      const ex = (STATE.master.exams || []).find(x => x.ExamID === examId);
+      if (ex && isTrueFlag(ex.UseSections)) openSnbtExamModal(examId); else openExamModal(examId);
+    }
+
+    async function openSnbtExamModal(examId = '') {
+      if (!STATE.master.templates || STATE.master.templates.length === 0) {
+        showToast('Katalog subtes belum tersedia. Jalankan migrasi database 002 dan 005 terlebih dahulu.', 'warning');
+        return;
+      }
+      if (STATE.master.banks.length === 0) {
+        showToast('Buat Bank Soal dan isi butir soal (beserta kode subtes) terlebih dahulu.', 'warning');
+        return;
+      }
+
+      const today = new Date().toISOString().substring(0, 10);
+      const ex = (STATE.master.exams || []).find(x => x.ExamID === examId) || {
+        ExamTitle: '', ExamMode: 'SNBT_LENGKAP', Status: 'Draft', ClassIDs: '', ExamDate: today,
+        StartTime: '07:30', EndTime: '17:00', Token: Math.random().toString(36).substring(2, 8).toUpperCase(),
+        MaxAttempts: 1, KKM: 60, ScoringSchemeID: '', RandomizeQuestions: 'TRUE', RandomizeOptions: 'TRUE',
+        ShowScore: 'TRUE', ShowDiscussion: 'FALSE', Instructions: ''
+      };
+
+      let existing = [];
+      let locked = false;
+      if (examId) {
+        const r = await callBackend('getExamSections', [STATE.token, examId], null);
+        if (r && r.success) { existing = r.sections || []; locked = !!r.hasParticipants; }
+      }
+      const byCode = {};
+      existing.forEach(s => { byCode[s.TemplateCode] = s; });
+      const tpls = STATE.master.templates.filter(t => isTrueFlag(t.IsActive) || byCode[t.TemplateCode]);
+
+      const selCls = String(ex.ClassIDs || '').split(',').map(s => s.trim());
+      const clsChecks = STATE.master.classes.map(c => `
+        <label style="display:inline-flex; align-items:center; gap:6px; margin-right:14px;">
+          <input type="checkbox" name="snbClsChk" value="${c.ClassID}" ${selCls.includes(c.ClassID) ? 'checked' : ''}> ${escapeHtml(c.ClassName)}
+        </label>`).join('');
+
+      const bankOptsFor = (sel) => STATE.master.banks.map(b =>
+        `<option value="${b.BankID}" ${String(sel) === String(b.BankID) ? 'selected' : ''}>${escapeHtml(b.BankTitle)} (${b.QuestionCount || 0} soal)</option>`).join('');
+
+      const secRows = tpls.map(t => {
+        const cur = byCode[t.TemplateCode];
+        const checked = examId ? !!cur : true;
+        return `
+          <tr class="snb-sec-row" data-code="${escapeHtml(t.TemplateCode)}" data-name="${escapeHtml(t.TemplateName)}" data-group="${escapeHtml(t.GroupName)}">
+            <td style="text-align:center;"><input type="checkbox" class="snb-sec-on" ${checked ? 'checked' : ''} ${locked ? 'disabled' : ''} onchange="updateSnbtTotals()"></td>
+            <td><strong>${escapeHtml(t.TemplateName)}</strong><div style="font-size:11px; color:var(--text-muted);">${escapeHtml(t.GroupName)} • kode ${escapeHtml(t.TemplateCode)}</div></td>
+            <td><select class="form-control snb-sec-bank" ${locked ? 'disabled' : ''}>${bankOptsFor(cur ? cur.BankID : STATE.master.banks[0].BankID)}</select></td>
+            <td><input type="number" min="1" class="form-control snb-sec-count" style="width:80px;" value="${cur ? cur.QuestionCount : t.DefaultQuestionCount}" ${locked ? 'disabled' : ''} oninput="updateSnbtTotals()"></td>
+            <td><input type="number" min="1" step="0.5" class="form-control snb-sec-dur" style="width:90px;" value="${cur ? cur.DurationSeconds / 60 : t.DefaultDurationSeconds / 60}" ${locked ? 'disabled' : ''} oninput="updateSnbtTotals()"></td>
+          </tr>`;
+      }).join('');
+
+      const schemeOpts = '<option value="">Nilai latihan (persentase bobot) — bawaan</option>' +
+        (STATE.master.schemes || []).filter(s => isTrueFlag(s.IsActive)).map(s =>
+          `<option value="${s.SchemeID}" ${String(ex.ScoringSchemeID) === String(s.SchemeID) ? 'selected' : ''}>${escapeHtml(s.SchemeName)} (${escapeHtml(s.Method)})</option>`).join('');
+
+      const modes = [['SNBT_LENGKAP', 'Simulasi UTBK lengkap'], ['SUBTES', 'Simulasi per subtes'], ['LATIHAN', 'Latihan materi'],
+                     ['TRYOUT', 'Tryout berkala'], ['KHUSUS', 'Ujian khusus']];
+
+      const body = `
+        ${locked ? '<div class="card" style="background:#fef3c7; padding:10px 14px; font-size:13px; margin-bottom:12px;"><i class="fa-solid fa-lock"></i> Sudah ada peserta yang mengerjakan paket ini, sehingga <strong>struktur subtes dikunci</strong>. Jadwal, token, kelas, dan status masih dapat diubah.</div>' : ''}
+        <div class="form-grid">
+          <div class="form-group"><label>Nama Paket *</label><input id="snbTitle" class="form-control" value="${escapeHtml(ex.ExamTitle)}" placeholder="mis. Tryout UTBK SNBT 2027 #1"></div>
+          <div class="form-group"><label>Jenis Paket</label>
+            <select id="snbMode" class="form-control">${modes.map(m => `<option value="${m[0]}" ${ex.ExamMode === m[0] ? 'selected' : ''}>${m[1]}</option>`).join('')}</select></div>
+          <div class="form-group"><label>Status</label>
+            <select id="snbStatus" class="form-control">
+              ${['Draft', 'Terjadwal', 'Aktif', 'Selesai'].map(s => `<option value="${s}" ${ex.Status === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select></div>
+          <div class="form-group"><label>Skema Penilaian</label><select id="snbScheme" class="form-control">${schemeOpts}</select></div>
+        </div>
+
+        <div class="form-group"><label>Kelas / Program Peserta *</label>
+          <div style="padding:10px; border:1px solid var(--border); border-radius:8px;">${clsChecks}</div></div>
+
+        <div class="form-grid">
+          <div class="form-group"><label>Tanggal *</label><input type="date" id="snbDate" class="form-control" value="${escapeHtml(ex.ExamDate)}"></div>
+          <div class="form-group"><label>Jendela Mulai *</label><input type="time" id="snbStart" class="form-control" value="${escapeHtml(ex.StartTime)}"></div>
+          <div class="form-group"><label>Jendela Berakhir *</label><input type="time" id="snbEnd" class="form-control" value="${escapeHtml(ex.EndTime)}"></div>
+          <div class="form-group"><label>Token (kosongkan bila tanpa token)</label><input id="snbToken" class="form-control" value="${escapeHtml(ex.Token || '')}"></div>
+          <div class="form-group"><label>Batas Percobaan</label><input type="number" min="1" id="snbAttempts" class="form-control" value="${ex.MaxAttempts || 1}"></div>
+          <div class="form-group"><label>Ambang Ketuntasan (nilai 0–100)</label><input type="number" min="0" max="100" id="snbKKM" class="form-control" value="${ex.KKM || 60}"></div>
+        </div>
+
+        <div class="card" style="padding:14px; background:#f8fafc;">
+          <strong style="display:block; margin-bottom:4px;">Subtes dalam Paket</strong>
+          <p style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Soal diambil acak dari Bank Soal terpilih yang <strong>kode subtesnya sama</strong> (atur pada editor soal). Subtes dikerjakan berurutan dan tidak dapat dibuka kembali.</p>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead><tr><th>Pakai</th><th>Subtes</th><th>Bank Soal</th><th>Soal</th><th>Menit</th></tr></thead>
+              <tbody>${secRows}</tbody>
+            </table>
+          </div>
+          <div id="snbTotals" style="margin-top:8px; font-weight:700; font-size:13px;"></div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:18px; margin:12px 0; padding:12px; background:#f8fafc; border-radius:8px;">
+          <label style="display:flex; align-items:center; gap:6px; font-weight:600;"><input type="checkbox" id="snbRandQ" ${isTrueFlag(ex.RandomizeQuestions) ? 'checked' : ''} ${locked ? 'disabled' : ''}> Acak urutan soal</label>
+          <label style="display:flex; align-items:center; gap:6px; font-weight:600;"><input type="checkbox" id="snbRandOpt" ${isTrueFlag(ex.RandomizeOptions) ? 'checked' : ''} ${locked ? 'disabled' : ''}> Acak pilihan jawaban</label>
+          <label style="display:flex; align-items:center; gap:6px; font-weight:600;"><input type="checkbox" id="snbShowScore" ${isTrueFlag(ex.ShowScore) ? 'checked' : ''}> Tampilkan nilai ke peserta</label>
+          <label style="display:flex; align-items:center; gap:6px; font-weight:600;"><input type="checkbox" id="snbShowDisc" ${isTrueFlag(ex.ShowDiscussion) ? 'checked' : ''}> Izinkan peserta melihat pembahasan</label>
+        </div>
+
+        <div class="form-group"><label>Petunjuk Umum Paket (opsional)</label>
+          <textarea id="snbInstr" class="form-control" rows="2">${escapeHtml(ex.Instructions || '')}</textarea></div>
+      `;
+      const footer = `
+        <button class="btn btn-outline" onclick="closeUniversalModal()">Batal</button>
+        <button class="btn btn-primary" onclick="submitSnbtExamModal('${examId}')"><i class="fa-solid fa-floppy-disk"></i> Simpan Paket SNBT</button>`;
+      openUniversalModal(examId ? 'Ubah Paket SNBT' : 'Buat Paket SNBT Baru', body, footer, true);
+      updateSnbtTotals();
+    }
+
+    function updateSnbtTotals() {
+      let q = 0, m = 0, n = 0;
+      document.querySelectorAll('.snb-sec-row').forEach(row => {
+        if (!row.querySelector('.snb-sec-on').checked) return;
+        n++;
+        q += parseInt(row.querySelector('.snb-sec-count').value, 10) || 0;
+        m += parseFloat(row.querySelector('.snb-sec-dur').value) || 0;
+      });
+      const el = document.getElementById('snbTotals');
+      if (el) el.textContent = `Total: ${n} subtes • ${q} soal • ${Math.round(m * 10) / 10} menit`;
+    }
+
+    async function submitSnbtExamModal(examId) {
+      const classes = Array.from(document.querySelectorAll('input[name="snbClsChk"]:checked')).map(el => el.value);
+      if (classes.length === 0) { showToast('Pilih minimal satu kelas/program peserta.', 'warning'); return; }
+
+      const sections = [];
+      document.querySelectorAll('.snb-sec-row').forEach(row => {
+        if (!row.querySelector('.snb-sec-on').checked) return;
+        const code = row.getAttribute('data-code');
+        const tpl = (STATE.master.templates || []).find(t => t.TemplateCode === code) || {};
+        sections.push({
+          TemplateCode: code,
+          SectionName: row.getAttribute('data-name'),
+          GroupName: row.getAttribute('data-group'),
+          BankID: row.querySelector('.snb-sec-bank').value,
+          QuestionCount: parseInt(row.querySelector('.snb-sec-count').value, 10) || 1,
+          DurationSeconds: Math.round((parseFloat(row.querySelector('.snb-sec-dur').value) || 1) * 60),
+          Instructions: tpl.Instructions || ''
+        });
+      });
+      if (sections.length === 0) { showToast('Pilih minimal satu subtes.', 'warning'); return; }
+
+      const payload = {
+        ExamID: examId,
+        ExamTitle: document.getElementById('snbTitle').value.trim(),
+        ExamMode: document.getElementById('snbMode').value,
+        Status: document.getElementById('snbStatus').value,
+        ScoringSchemeID: document.getElementById('snbScheme').value,
+        ClassIDs: classes,
+        ExamDate: document.getElementById('snbDate').value,
+        StartTime: document.getElementById('snbStart').value,
+        EndTime: document.getElementById('snbEnd').value,
+        Token: document.getElementById('snbToken').value.trim(),
+        MaxAttempts: parseInt(document.getElementById('snbAttempts').value, 10) || 1,
+        KKM: parseFloat(document.getElementById('snbKKM').value) || 60,
+        RandomizeQuestions: document.getElementById('snbRandQ').checked,
+        RandomizeOptions: document.getElementById('snbRandOpt').checked,
+        ShowScore: document.getElementById('snbShowScore').checked,
+        ShowDiscussion: document.getElementById('snbShowDisc').checked,
+        Instructions: document.getElementById('snbInstr').value.trim(),
+        SubjectName: 'UTBK SNBT',
+        UseSections: true,
+        Sections: sections
+      };
+      const res = await callBackend('saveExam', [STATE.token, payload], 'Menyusun paket & snapshot soal...');
+      if (res.success) {
+        showToast(res.message, 'success');
+        closeUniversalModal();
+        refreshTeacherData();
+      } else {
+        showToast(res.message, 'error');
+      }
+    }
+
+    /* =====================================================================
+       SNBT: ALUR PESERTA PER SUBTES
+       ===================================================================== */
+    function sectionStatusIcon(st) {
+      if (st === 'SUBMITTED') return '<i class="fa-solid fa-circle-check" style="color:var(--success);"></i>';
+      if (st === 'IN_PROGRESS') return '<i class="fa-solid fa-circle-play" style="color:var(--primary);"></i>';
+      return '<i class="fa-regular fa-circle" style="color:#94a3b8;"></i>';
+    }
+
+    async function beginSectionedExam(res) {
+      const R = STATE.examRunner;
+      R.sectioned = true;
+      R.participantId = res.participantId;
+      R.exam = res.exam;
+      R.sections = res.sections || [];
+
+      document.getElementById('studentDashboardView').classList.add('hidden');
+      document.getElementById('examRunnerView').classList.remove('hidden');
+      document.getElementById('runnerStudentIdentity').textContent =
+        `Peserta: ${res.student.FullName} (${res.student.NIS} - ${res.student.ClassName})`;
+      document.getElementById('btnFinishExamLabel').textContent = 'Selesai Subtes Ini';
+
+      _cheatCount = 0;
+      _cheatListenerActive = true;
+      const cheatBadge = document.getElementById('cheatWarningBadge');
+      if (cheatBadge) cheatBadge.classList.add('hidden');
+
+      if (res.phase === 'RUNNING') applySectionRunning(res);
+      else showSectionIntro(res.section, res.sections);
+    }
+
+    function applySectionRunning(data) {
+      const R = STATE.examRunner;
+      R.sectionId = data.section.SectionID;
+      R.sectionInfo = data.section;
+      if (data.sections) R.sections = data.sections;
+      R.questions = data.questions || [];
+      R.answers = data.savedAnswers || {};
+      R.currentIndex = 0;
+      R.remainingSeconds = data.remainingSeconds;
+
+      document.getElementById('sectionIntroOverlay').classList.add('hidden');
+      const idx = R.sections.findIndex(s => s.SectionID === R.sectionId);
+      document.getElementById('runnerExamTitle').textContent =
+        `${R.exam.ExamTitle} — Subtes ${idx + 1}/${R.sections.length}: ${data.section.SectionName}`;
+
+      startExamCountdownTimer();
+      renderCurrentExamQuestion();
+      renderExamNavGrid();
+    }
+
+    function showSectionIntro(section, sections) {
+      const R = STATE.examRunner;
+      if (R.timerInterval) { clearInterval(R.timerInterval); R.timerInterval = null; }
+      R.sectionId = section.SectionID;
+      const list = sections || R.sections || [];
+      const idx = list.findIndex(s => s.SectionID === section.SectionID);
+      const mins = Math.round((section.DurationSeconds / 60) * 10) / 10;
+
+      const progress = list.map(s => `
+        <div style="display:flex; align-items:center; gap:8px; padding:4px 0; ${s.SectionID === section.SectionID ? 'font-weight:800;' : 'color:var(--text-muted);'}">
+          ${sectionStatusIcon(s.Status)} <span>${s.OrderNumber}. ${escapeHtml(s.SectionName)}</span>
+          <span style="margin-left:auto; font-size:12px;">${s.QuestionCount} soal • ${Math.round((s.DurationSeconds / 60) * 10) / 10} mnt</span>
+        </div>`).join('');
+
+      document.getElementById('sectionIntroBody').innerHTML = `
+        <div style="text-align:center; margin-bottom:12px;">
+          <span class="badge badge-blue">Subtes ${idx + 1} dari ${list.length}</span>
+          ${section.GroupName ? `<span class="badge badge-gray" style="margin-left:6px;">${escapeHtml(section.GroupName)}</span>` : ''}
+          <h2 style="font-size:20px; font-weight:800; margin:10px 0 4px;">${escapeHtml(section.SectionName)}</h2>
+          <div style="font-size:14px;"><strong>${section.QuestionCount}</strong> soal • <strong>${mins}</strong> menit</div>
+        </div>
+        ${section.Instructions ? `<div style="background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px; font-size:13.5px; white-space:pre-line;">${formatRichText(section.Instructions)}</div>` : ''}
+        <ul style="padding-left:20px; font-size:13px; line-height:1.7; margin-bottom:12px;">
+          <li>Waktu subtes mulai berjalan di server setelah Anda menekan tombol di bawah.</li>
+          <li>Setelah subtes diakhiri atau waktunya habis, Anda <strong>tidak dapat kembali</strong> ke subtes ini.</li>
+          <li>Jawaban tersimpan otomatis. Gunakan tombol ragu-ragu untuk menandai soal yang ingin ditinjau.</li>
+        </ul>
+        <div style="border-top:1px solid var(--border); padding-top:10px; margin-bottom:14px; font-size:13px;">${progress}</div>
+        <button class="btn btn-primary btn-block" style="padding:12px; font-size:15px;" onclick="startSectionClick()">
+          <i class="fa-solid fa-play"></i> Mulai Subtes
+        </button>`;
+      document.getElementById('sectionIntroOverlay').classList.remove('hidden');
+    }
+
+    async function startSectionClick() {
+      const R = STATE.examRunner;
+      const res = await callBackend('startExamSection', [STATE.token, R.participantId, R.sectionId], 'Menyiapkan soal subtes...');
+      if (res && res.success) { applySectionRunning(res); return; }
+      if (res && res.autoSubmitted && res.submitResult) { finishExamUI(res.submitResult); return; }
+      showToast((res && res.message) || 'Gagal memulai subtes.', 'error');
+    }
+
+    function confirmFinishSection() {
+      const R = STATE.examRunner;
+      const qs = R.questions;
+      let answered = 0, doubt = 0;
+      qs.forEach(q => {
+        const st = R.answers[q.QuestionID] || {};
+        if (isAnswerFilled(st.answer)) answered++;
+        if (st.isDoubt) doubt++;
+      });
+      const idx = R.sections.findIndex(s => s.SectionID === R.sectionId);
+      const isLast = idx === R.sections.length - 1;
+      const body = `
+        <div style="font-size:14px; line-height:1.6;">
+          <p>Akhiri subtes <strong>${escapeHtml(R.sectionInfo ? R.sectionInfo.SectionName : '')}</strong>?
+          ${isLast ? 'Ini subtes terakhir, sehingga <strong>seluruh ujian akan dikumpulkan</strong>.' : 'Anda <strong>tidak dapat kembali</strong> ke subtes ini setelah melanjutkan.'}</p>
+          <div style="margin:14px 0; padding:14px; background:#f8fafc; border-radius:8px; border:1px solid var(--border);">
+            <div>Total Soal: <strong>${qs.length}</strong></div>
+            <div style="color:var(--success);">Sudah Dijawab: <strong>${answered}</strong></div>
+            <div style="color:var(--danger);">Belum Dijawab: <strong>${qs.length - answered}</strong></div>
+            <div style="color:var(--warning);">Ragu-Ragu: <strong>${doubt}</strong></div>
+          </div>
+        </div>`;
+      const footer = `
+        <button class="btn btn-outline" onclick="closeUniversalModal()">Kembali Periksa Soal</button>
+        <button class="btn btn-success" onclick="executeSubmitSection(false)"><i class="fa-solid fa-paper-plane"></i> ${isLast ? 'Kumpulkan Ujian' : 'Akhiri Subtes & Lanjut'}</button>`;
+      openUniversalModal('Akhiri Subtes', body, footer);
+    }
+
+    async function executeSubmitSection(isAuto) {
+      closeUniversalModal();
+      const R = STATE.examRunner;
+      try {
+        if (_pendingSaves.size > 0) {
+          if (_saveRetryTimer) { clearTimeout(_saveRetryTimer); _saveRetryTimer = null; }
+          for (const id of Array.from(_pendingSaves)) await triggerAutoSaveAnswer(id);
+        }
+        const res = await callBackend('submitExamSection', [STATE.token, R.participantId, R.sectionId, isAuto], 'Menyimpan subtes...');
+        if (res && res.success) {
+          if (res.finished) { finishExamUI(res); return; }
+          if (res.sections) R.sections = res.sections;
+          showSectionIntro(res.section, res.sections);
+        } else {
+          showToast((res && res.message) ? res.message : 'Gagal menyimpan subtes. Coba tekan tombol selesai lagi.', 'error');
+        }
+      } catch (e) {
+        showToast('Koneksi terputus. Jawaban Anda aman; tekan tombol selesai lagi setelah koneksi kembali.', 'error');
+      }
+    }
+
+    function finishExamUI(res) {
+      _cheatListenerActive = false;
+      const R = STATE.examRunner;
+      if (R.timerInterval) { clearInterval(R.timerInterval); R.timerInterval = null; }
+      document.getElementById('sectionIntroOverlay').classList.add('hidden');
+      document.getElementById('examRunnerView').classList.add('hidden');
+      document.getElementById('studentDashboardView').classList.remove('hidden');
+      const lbl = document.getElementById('btnFinishExamLabel');
+      if (lbl) lbl.textContent = 'Selesai & Kumpulkan Ujian';
+      R.sectioned = false;
+      R.participantId = '';
+
+      if (res && res.showScore && res.result) {
+        showToast(`Ujian selesai! Nilai Akhir: ${res.result.FinalGrade} (${res.result.IsPassed})`, 'success');
+        if (Array.isArray(res.sectionScores) && res.sectionScores.length > 0) openSectionResultModal(res);
+      } else {
+        showToast('Ujian berhasil dikumpulkan! Terima kasih telah mengikuti ujian.', 'success');
+      }
+      loadStudentDashboard();
+    }
+
+    function sectionScoreTableHtml(secs) {
+      return `
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead><tr><th>Subtes</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>Akurasi</th></tr></thead>
+            <tbody>${secs.map(s => `
+              <tr><td><strong>${escapeHtml(s.SectionName)}</strong></td>
+                <td style="color:var(--success); font-weight:700;">${s.Correct}</td>
+                <td style="color:var(--danger); font-weight:700;">${s.Wrong}</td>
+                <td>${s.Unanswered}</td>
+                <td><span class="badge badge-blue">${s.Percent}%</span></td></tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function openSectionResultModal(res) {
+      const est = (res.estimatedScore !== null && res.estimatedScore !== undefined)
+        ? `<div style="margin-bottom:10px;">Skor estimasi simulasi: <strong>${res.estimatedScore}</strong></div>` : '';
+      const body = `
+        <div style="margin-bottom:12px; font-size:14px;">Nilai latihan: <strong style="font-size:18px;">${res.result.FinalGrade}</strong>
+          <span class="badge ${res.result.IsPassed === 'TUNTAS' ? 'badge-green' : 'badge-gray'}">${escapeHtml(String(res.result.IsPassed))}</span></div>
+        ${est}
+        ${sectionScoreTableHtml(res.sectionScores)}
+        <p style="font-size:12px; color:var(--text-muted); margin-top:10px;">Hasil ini adalah nilai latihan / estimasi internal LBB Alexi, bukan skor resmi UTBK SNBT dari SNPMB.</p>`;
+      openUniversalModal('Hasil Simulasi — Skor per Subtes', body, '<button class="btn btn-primary" onclick="closeUniversalModal()">Tutup</button>', true);
+    }
+
+    function sectionSummaryHtml(summary) {
+      let secs = [], snap = {};
+      try { secs = JSON.parse(summary.SectionScoresJSON || '[]'); } catch (e) { secs = []; }
+      try { snap = JSON.parse(summary.SchemeSnapshotJSON || '{}'); } catch (e) { snap = {}; }
+      if (!Array.isArray(secs) || secs.length === 0) return '';
+      const est = (snap && snap.EstimatedScore !== undefined)
+        ? `<span style="font-weight:600; font-size:12.5px; margin-left:10px;">Skor estimasi: ${snap.EstimatedScore} (skala ${snap.ScaleMin}–${snap.ScaleMax}${snap.AppliedMethod ? ', metode ' + escapeHtml(snap.AppliedMethod) : ''})</span>` : '';
+      return `
+        <div class="card" style="padding:14px; margin-bottom:14px;">
+          <div style="font-weight:800; margin-bottom:8px;">Skor per Subtes ${est}</div>
+          ${sectionScoreTableHtml(secs)}
+          <div style="font-size:11.5px; color:var(--text-muted); margin-top:6px;">Nilai latihan / estimasi internal, bukan skor resmi SNPMB.</div>
+        </div>`;
+    }
+
     /* ================= CRUD 7: MANAJEMEN UJIAN ================= */
     function renderDashboardExamsTable() {
       const tbody = document.getElementById('dashboardExamsTableBody');
@@ -3733,7 +4379,7 @@
           <tr>
             <td>
               <strong>${escapeHtml(ex.ExamTitle)}</strong>
-              <div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(ex.SubjectName)} • ${escapeHtml(ex.TeacherName)}</div>
+              <div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(ex.SubjectName)} • ${escapeHtml(ex.TeacherName)} ${isTrueFlag(ex.UseSections) ? '<span class="badge badge-blue">SNBT</span>' : ''}</div>
             </td>
             <td><span class="badge badge-blue">${escapeHtml(clsNames)}</span></td>
             <td>
@@ -3751,7 +4397,7 @@
             </td>
             <td>${renderExamStatusBadge(ex.Status)}</td>
             <td>
-              <button class="btn btn-outline btn-sm" onclick="openExamModal('${ex.ExamID}')" title="Edit Ujian"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-outline btn-sm" onclick="openExamEditor('${ex.ExamID}')" title="Edit Ujian"><i class="fa-solid fa-pen"></i></button>
               <button class="btn btn-primary btn-sm" onclick="shortcutToExamAnalysis('${ex.ExamID}')" title="Analisis Butir Soal"><i class="fa-solid fa-chart-simple"></i> Analisis</button>
               <button class="btn btn-danger btn-sm" onclick="confirmDeleteExam('${ex.ExamID}', '${escapeHtml(ex.ExamTitle)}')"><i class="fa-solid fa-trash"></i></button>
             </td>
@@ -4289,7 +4935,7 @@
         </div>
       `;
       const footer = `<button class="btn btn-primary" onclick="closeUniversalModal()">Tutup Rincian</button>`;
-      openUniversalModal('Rincian Jawaban & Pembahasan: ' + escapeHtml(res.exam.ExamTitle), body, footer, true);
+      openUniversalModal('Rincian Jawaban & Pembahasan: ' + escapeHtml(res.exam.ExamTitle), sectionSummaryHtml(s) + body, footer, true);
       renderMathJax(document.getElementById('universalModalBody'));
     }
 
@@ -4431,6 +5077,7 @@
           <div><strong>Jumlah Soal:</strong> ${exInfo.QuestionCount || '-'} &nbsp;•&nbsp; <strong>Durasi:</strong> ${exInfo.DurationMinutes || '-'} menit</div>
           <div><strong>Peserta:</strong> ${escapeHtml(me.FullName || '-')} (${escapeHtml(me.NIS || '-')} — ${escapeHtml(me.ClassName || '-')})</div>
           <div><strong>Percobaan:</strong> ${exInfo.AttemptsUsed !== undefined ? (exInfo.AttemptsUsed + 1) : '-'} dari ${exInfo.MaxAttempts || '-'}</div>
+          ${(exInfo.Sections || []).length ? `<div style="margin-top:6px;"><strong>Subtes:</strong><ol style="padding-left:20px; margin:4px 0 0;">${exInfo.Sections.map(sc => `<li>${escapeHtml(sc.SectionName)} — ${sc.QuestionCount} soal, ${Math.round((sc.DurationSeconds / 60) * 10) / 10} menit</li>`).join('')}</ol></div>` : ''}
         </div>`;
       const tokenHtml = hasToken ? `
         <div class="form-group" style="margin-top:14px;">
@@ -4449,6 +5096,7 @@
             <li>Jika halaman tidak sengaja termuat ulang (reload), jawaban Anda tetap aman dan Anda dapat melanjutkan ujian.</li>
             <li>Perpindahan tab atau keluar dari jendela ujian akan dicatat dan dapat ditinjau oleh pengawas.</li>
             <li>Jika koneksi terputus, jawaban yang belum tersimpan akan dikirim ulang otomatis saat koneksi kembali.</li>
+            ${exInfo.IsSectioned ? '<li>Subtes dikerjakan <strong>berurutan</strong> dengan waktu masing-masing. Subtes yang sudah selesai tidak dapat dibuka kembali.</li>' : ''}
           </ul>
           ${tokenHtml}
         </div>
@@ -4485,6 +5133,11 @@
         return;
       }
 
+      if (res.sectioned) {
+        await beginSectionedExam(res);
+        return;
+      }
+      STATE.examRunner.sectioned = false;
       STATE.examRunner.participantId = res.participantId;
       STATE.examRunner.exam = res.exam;
       STATE.examRunner.questions = res.questions || [];
@@ -4593,6 +5246,13 @@
       document.getElementById('runnerDoubtCheckbox').checked = Boolean(saved.isDoubt);
 
       document.getElementById('runnerQuestionText').innerHTML = formatRichText(q.QuestionText);
+      const stimBox = document.getElementById('runnerStimulusBox');
+      if (stimBox) {
+        const st = q.Stimulus;
+        stimBox.innerHTML = st
+          ? `<div class="stimulus-box">${st.StimulusTitle ? `<div class="stimulus-title">${escapeHtml(st.StimulusTitle)}</div>` : ''}${formatRichText(st.StimulusContent)}${st.StimulusImageURL ? `<img src="${escapeHtml(st.StimulusImageURL)}" class="q-image-preview" alt="Stimulus">` : ''}</div>`
+          : '';
+      }
       document.getElementById('runnerQuestionImageBox').innerHTML = q.QuestionImageURL
         ? `<img src="${escapeHtml(q.QuestionImageURL)}" alt="Gambar Soal" class="q-image-preview">`
         : '';
@@ -4805,6 +5465,9 @@
             : '<i class="fa-solid fa-cloud-check"></i> Jawaban Tersimpan Otomatis';
         } else if (res && res.code === 'TIME_EXPIRED') {
           handleAutoTimeoutSubmit();
+        } else if (res && res.code === 'SECTION_CLOSED') {
+          _pendingSaves.delete(questionId);
+          if (STATE.examRunner.sectioned) handleAutoTimeoutSubmit();
         } else if (res && res.code === 'EXAM_CLOSED') {
           indicator.innerHTML = '<i class="fa-solid fa-lock"></i> Ujian sudah dikumpulkan';
         } else {
@@ -4841,6 +5504,7 @@
     });
 
     function confirmFinishExam() {
+      if (STATE.examRunner.sectioned) { confirmFinishSection(); return; }
       const qs = STATE.examRunner.questions;
       let answeredCount = 0;
       let doubtCount = 0;
@@ -4871,6 +5535,11 @@
     }
 
     async function handleAutoTimeoutSubmit() {
+      if (STATE.examRunner.sectioned) {
+        showToast('Waktu subtes telah habis! Sistem mengakhiri subtes ini secara otomatis.', 'warning');
+        await executeSubmitSection(true);
+        return;
+      }
       showToast('Waktu pengerjaan telah habis! Sistem mengumpulkan jawaban Anda secara otomatis.', 'warning');
       await executeSubmitStudentExam(true);
     }
